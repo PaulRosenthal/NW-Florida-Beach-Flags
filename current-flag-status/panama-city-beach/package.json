@@ -1,16 +1,12 @@
 {
   "name": "panama-city-beach-flag-status",
   "version": "1.0.0",
-  "description": "Retrieves Panama City Beach flag status and writes it to a text file.",
+  "description": "Retrieves Panama City Beach flag status directly via Node fetch and writes it to a text file.",
   "main": "retrieve-current-flag-status.js",
   "scripts": {
     "start": "node retrieve-current-flag-status.js"
   },
   "engines": {
-    "node": "^22.0.0"
-  },
-  "dependencies": {
-    "jsdom": "^29.1.1",
-    "playwright": "^1.47.0"
+    "node": ">=22.0.0"
   }
 }
