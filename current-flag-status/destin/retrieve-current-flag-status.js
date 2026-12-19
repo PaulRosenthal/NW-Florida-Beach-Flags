@@ -11,7 +11,7 @@ async function extractTextFromImage(imageUrl) {
         const response = await fetch(imageUrl, {
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
         });
-        
+
         if (!response.ok) {
             throw new Error(`Failed to fetch image asset. Status: ${response.status}`);
         }
@@ -33,19 +33,19 @@ async function extractTextFromImage(imageUrl) {
  */
 async function getDetailedFlagDescription(flag_status) {
     const text = flag_status.toLowerCase();
-    let description = "the current flag status could not be determined from the latest post.";
-    
+    let description = "the current flag status could not be determined from the latest post";
+
     // Check for "double red"
     if (text.includes("double red") || text.includes("water closed") || text.includes("closed")) {
         description = "double red. The water is closed to the public";
-    } 
+    }
     // Use regex \bred\b to match the word "red" exactly, ignoring words like "prepared"
     else if (text.match(/\bred\b/)) {
         description = "red. This color indicates strong surf and/or currents, and you should not enter the water above knee level";
-    } 
+    }
     else if (text.includes("yellow")) {
         description = "yellow. This color indicates medium hazard, moderate surf and/or strong currents";
-    } 
+    }
     else if (text.includes("green")) {
         description = "green. This color indicates generally low hazard with calm conditions";
     }
@@ -69,17 +69,17 @@ async function getFlagStatus() {
 
     try {
         console.log("Triggering Apify Facebook Scraper...");
-        
+
         const input = {
             startUrls: [{ url: "https://www.facebook.com/destinbeachsafety/" }],
-            resultsLimit: 3 
+            resultsLimit: 3
         };
 
         const run = await client.actor("apify/facebook-posts-scraper").call(input);
         console.log(`Apify run finished. Fetching results...`);
 
         const { items } = await client.dataset(run.defaultDatasetId).listItems();
-        
+
         if (!items || items.length === 0) {
             throw new Error("Apify returned no posts.");
         }
@@ -90,9 +90,9 @@ async function getFlagStatus() {
             const postText = item.text || item.message || '';
             let ocrText = '';
 
-            const imageUrl = item.media?.[0]?.photo_image?.uri || 
-                             item.mediaUrl || 
-                             (item.images && item.images[0]) || 
+            const imageUrl = item.media?.[0]?.photo_image?.uri ||
+                             item.mediaUrl ||
+                             (item.images && item.images[0]) ||
                              (item.attachments && item.attachments[0]?.media?.image?.src);
 
             if (imageUrl) {
@@ -106,8 +106,8 @@ async function getFlagStatus() {
             const lowerCombined = combinedContent.toLowerCase();
 
             if (
-                lowerCombined.includes('flag') || 
-                lowerCombined.includes('closed') || 
+                lowerCombined.includes('flag') ||
+                lowerCombined.includes('closed') ||
                 lowerCombined.includes('surf') ||
                 lowerCombined.includes('yellow') ||
                 lowerCombined.includes('red') ||
@@ -116,7 +116,7 @@ async function getFlagStatus() {
             ) {
                 console.log("Found matching flag updates in this post block.");
                 selectedText = combinedContent;
-                break; 
+                break;
             }
 
             console.log("Post did not contain flag updates. Checking older post...");
@@ -126,18 +126,18 @@ async function getFlagStatus() {
             console.log("Warning: No recent posts matched flag keywords. Falling back to newest post text.");
             selectedText = items[0].text || items[0].message || '';
         }
-        
+
         console.log("--- DEBUG: Final Text Selected for Processing ---");
         console.log(selectedText);
         console.log("-------------------------------------------------");
 
         const result = await getDetailedFlagDescription(selectedText);
-        
+
         const outputFilePath = path.join(__dirname, '..', '..', 'flag-status', 'destin.txt');
         if (!fs.existsSync(path.dirname(outputFilePath))) {
             fs.mkdirSync(path.dirname(outputFilePath), { recursive: true });
         }
-        
+
         fs.writeFileSync(outputFilePath, result);
         console.log("File saved successfully with parsed status:", result);
 

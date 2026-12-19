@@ -1,0 +1,41 @@
+name: Retrieve Destin, Florida Beach Flag Status
+
+on:
+  schedule:
+    # 4 runs/day between 11:00 AM and 4:00 PM CST (~124 runs/month; well under 1,000 requests/month)
+    - cron: "0 17 * * *"    # 11:00 AM CST / 12:00 PM CDT
+    - cron: "30 18 * * *"   # 12:30 PM CST / 1:30 PM CDT
+    - cron: "0 20 * * *"    # 2:00 PM CST / 3:00 PM CDT
+    - cron: "30 21 * * *"   # 3:30 PM CST / 4:30 PM CDT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  populate-current-flag-status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Install Dependencies
+        run: npm install
+        working-directory: current-flag-status/destin
+      - name: Run Flag Status Retrieval Script
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: node retrieve-current-flag-status.js
+        working-directory: current-flag-status/destin
+      - name: Commit Flag Status File
+        run: |
+          git config --global user.name 'Paul Rosenthal'
+          git config --global user.email 'Paul.H.Rosenthal@iCloud.com'
+          git diff --quiet flag-status/destin.txt \
+          || (git add flag-status/destin.txt \
+              && git commit -m "[Automatic Commit] Update Destin Beach Flag Status" \
+              && git push)
