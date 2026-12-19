@@ -1,4 +1,4 @@
-# Emerald-Coast-Beach-Flags
+# NW-Florida-Beach-Flags
 
 This repository tracks beach flag statuses for areas across Northwest Florida.
 
@@ -13,6 +13,6 @@ This repository tracks beach flag statuses for areas across Northwest Florida.
 
 Flag statuses can be retrieved through the status files listed below:
 
-- [South Walton](https://raw.githubusercontent.com/PaulRosenthal/Emerald-Coast-Beach-Flags/refs/heads/main/flag-status/south-walton.txt)
-- [Panama City Beach](https://raw.githubusercontent.com/PaulRosenthal/Emerald-Coast-Beach-Flags/refs/heads/main/flag-status/panama-city-beach.txt)
-- [Destin](https://raw.githubusercontent.com/PaulRosenthal/Emerald-Coast-Beach-Flags/refs/heads/main/flag-status/destin.txt)
+- [South Walton](https://raw.githubusercontent.com/PaulRosenthal/NW-Florida-Beach-Flags/refs/heads/main/flag-status/south-walton.txt)
+- [Panama City Beach](https://raw.githubusercontent.com/PaulRosenthal/NW-Florida-Beach-Flags/refs/heads/main/flag-status/panama-city-beach.txt)
+- [Destin](https://raw.githubusercontent.com/PaulRosenthal/NW-Florida-Beach-Flags/refs/heads/main/flag-status/destin.txt)
