@@ -1,14 +1,12 @@
 name: Retrieve Destin, Florida Beach Flag Status
 
 on:
-  push:
-    branches:
-      - main
   schedule:
-    - cron: "0 13 * * *"    # 8:00 AM CT
-    - cron: "30 14 * * *"   # 9:30 AM CT
-    - cron: "0 17 * * *"    # 12:00 PM CT
-    - cron: "0 19 * * *"    # 2:00 PM CT
+    # 4 runs/day between 11:00 AM and 4:00 PM CST (~124 runs/month; well under 1,000 requests/month)
+    - cron: "0 17 * * *"    # 11:00 AM CST / 12:00 PM CDT
+    - cron: "30 18 * * *"   # 12:30 PM CST / 1:30 PM CDT
+    - cron: "0 20 * * *"    # 2:00 PM CST / 3:00 PM CDT
+    - cron: "30 21 * * *"   # 3:30 PM CST / 4:30 PM CDT
   workflow_dispatch:
 
 permissions:
@@ -28,10 +26,9 @@ jobs:
       - name: Install Dependencies
         run: npm install
         working-directory: current-flag-status/destin
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: current-flag-status/destin
       - name: Run Flag Status Retrieval Script
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: node retrieve-current-flag-status.js
         working-directory: current-flag-status/destin
       - name: Commit Flag Status File
