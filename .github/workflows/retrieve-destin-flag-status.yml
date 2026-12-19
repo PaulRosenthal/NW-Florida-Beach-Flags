@@ -25,6 +25,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
+      - name: Install Dependencies
+        run: npm install
+        working-directory: current-flag-status/destin
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: current-flag-status/destin
       - name: Run Flag Status Retrieval Script
         run: node retrieve-current-flag-status.js
         working-directory: current-flag-status/destin
