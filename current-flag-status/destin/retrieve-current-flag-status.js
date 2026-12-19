@@ -1,151 +1,108 @@
-const { ApifyClient } = require('apify-client');
-const Tesseract = require('tesseract.js');
 const fs = require('fs');
 const path = require('path');
 
-/**
- * Helper function to download an image and extract text via Tesseract OCR
- */
-async function extractTextFromImage(imageUrl) {
-    try {
-        const response = await fetch(imageUrl, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-        });
-        
-        if (!response.ok) {
-            throw new Error(`Failed to fetch image asset. Status: ${response.status}`);
-        }
+const URL_TO_FETCH = 'https://www.destinfire.gov/today-s-warning-condition-beach-flags';
+const MAX_RETRIES = 3;
+const TIMEOUT_MS = 20000;
 
-        const arrayBuffer = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-
-        const { data: { text } } = await Tesseract.recognize(buffer, 'eng');
-        console.log(`[OCR Debug] Raw text extracted: "${text.replace(/\n/g, ' ').trim()}"`);
-        return text;
-    } catch (error) {
-        console.error(`[OCR Error] Failed to process image (${imageUrl}):`, error.message);
-        return '';
-    }
+function stripTags(html) {
+  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Parses the raw extracted text and converts it into your detailed output text.
- */
-async function getDetailedFlagDescription(flag_status) {
-    const text = flag_status.toLowerCase();
-    let description = "the current flag status could not be determined from the latest post.";
-    
-    // Check for "double red"
-    if (text.includes("double red") || text.includes("water closed") || text.includes("closed")) {
-        description = "double red. The water is closed to the public";
-    } 
-    // Use regex \bred\b to match the word "red" exactly, ignoring words like "prepared"
-    else if (text.match(/\bred\b/)) {
-        description = "red. This color indicates strong surf and/or currents, and you should not enter the water above knee level";
-    } 
-    else if (text.includes("yellow")) {
-        description = "yellow. This color indicates medium hazard, moderate surf and/or strong currents";
-    } 
-    else if (text.includes("green")) {
-        description = "green. This color indicates generally low hazard with calm conditions";
-    }
+function getDetailedFlagDescription(rawStatus) {
+  const text = rawStatus.toLowerCase();
+  let description = '';
 
-    if (text.includes("marine") || text.includes("jellyfish") || text.includes("purple")) {
-        description += ". Purple flags are also flying on the beach, indicating dangerous marine life such as jellyfish are present";
-    }
+  if (text.includes('double red') || text.includes('water closed') || text.includes('closed')) {
+    description = 'double red. The water is closed to the public.';
+  } else if (text.includes('high hazard') || /\bred\b/.test(text)) {
+    description = 'red. This color indicates strong surf and/or currents, and you should not enter the water above knee level.';
+  } else if (text.includes('medium hazard') || text.includes('yellow')) {
+    description = 'yellow. This color indicates medium hazard, moderate surf and/or strong currents.';
+  } else if (text.includes('low hazard') || text.includes('green')) {
+    description = 'green. This color indicates generally low hazard with calm conditions.';
+  }
 
-    return `The beach safety flags in Destin are ${description}.`;
+  if (text.includes('dangerous marine life') || text.includes('marine') || text.includes('jellyfish') || text.includes('purple')) {
+    description += (description ? ' ' : '') + 'Purple flags are also flying on the beach, indicating dangerous marine life such as jellyfish are present.';
+  }
+
+  if (!description) {
+    throw new Error(`Could not map Destin status "${rawStatus}" to a known flag color.`);
+  }
+
+  return `The beach safety flags in Destin are ${description}`;
+}
+
+function extractCurrentStatus(html) {
+  // Primary: <h3>Current Status: ...</h3> on Destin Fire Control District page
+  const headingMatch = html.match(/<h[1-6][^>]*>\s*Current Status:\s*([\s\S]*?)<\/h[1-6]>/i);
+  if (headingMatch) {
+    return stripTags(headingMatch[1]);
+  }
+
+  // Fallback: plain-text "Current Status: ..."
+  const textMatch = html.match(/Current Status:\s*([^<\r\n]+)/i);
+  if (textMatch) {
+    return stripTags(textMatch[1]);
+  }
+
+  return '';
+}
+
+async function fetchHtmlWithRetry(url) {
+  let lastError;
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      console.log(`Fetching ${url} (attempt ${attempt}/${MAX_RETRIES})...`);
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      }
+
+      return await response.text();
+    } catch (err) {
+      lastError = err;
+      console.warn(`Attempt ${attempt} failed: ${err.message}`);
+      if (attempt < MAX_RETRIES) {
+        const delayMs = attempt * 2000;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastError;
 }
 
 async function getFlagStatus() {
-    const API_TOKEN = process.env.APIFY_TOKEN;
+  try {
+    const html = await fetchHtmlWithRetry(URL_TO_FETCH);
+    const rawStatus = extractCurrentStatus(html);
 
-    if (!API_TOKEN) {
-        console.error("Error: APIFY_TOKEN environment variable is missing.");
-        process.exit(1);
+    if (!rawStatus) {
+      throw new Error('Could not find "Current Status:" on the Destin Fire Control District page.');
     }
 
-    const client = new ApifyClient({ token: API_TOKEN });
+    console.log(`Detected Destin status: "${rawStatus}"`);
 
-    try {
-        console.log("Triggering Apify Facebook Scraper...");
-        
-        const input = {
-            startUrls: [{ url: "https://www.facebook.com/destinbeachsafety/" }],
-            resultsLimit: 3 
-        };
+    const result = getDetailedFlagDescription(rawStatus);
+    const outputFilePath = path.join(__dirname, '..', '..', 'flag-status', 'destin.txt');
+    fs.mkdirSync(path.dirname(outputFilePath), { recursive: true });
+    fs.writeFileSync(outputFilePath, result);
 
-        const run = await client.actor("apify/facebook-posts-scraper").call(input);
-        console.log(`Apify run finished. Fetching results...`);
-
-        const { items } = await client.dataset(run.defaultDatasetId).listItems();
-        
-        if (!items || items.length === 0) {
-            throw new Error("Apify returned no posts.");
-        }
-
-        let selectedText = "";
-
-        for (const item of items) {
-            const postText = item.text || item.message || '';
-            let ocrText = '';
-
-            const imageUrl = item.media?.[0]?.photo_image?.uri || 
-                             item.mediaUrl || 
-                             (item.images && item.images[0]) || 
-                             (item.attachments && item.attachments[0]?.media?.image?.src);
-
-            if (imageUrl) {
-                console.log(`Running OCR on post image: ${imageUrl}`);
-                ocrText = await extractTextFromImage(imageUrl);
-            } else {
-                console.log("No image asset detected on this specific post object.");
-            }
-
-            const combinedContent = `${postText}\n${ocrText}`.trim();
-            const lowerCombined = combinedContent.toLowerCase();
-
-            if (
-                lowerCombined.includes('flag') || 
-                lowerCombined.includes('closed') || 
-                lowerCombined.includes('surf') ||
-                lowerCombined.includes('yellow') ||
-                lowerCombined.includes('red') ||
-                lowerCombined.includes('green') ||
-                lowerCombined.includes('purple')
-            ) {
-                console.log("Found matching flag updates in this post block.");
-                selectedText = combinedContent;
-                break; 
-            }
-
-            console.log("Post did not contain flag updates. Checking older post...");
-        }
-
-        if (!selectedText) {
-            console.log("Warning: No recent posts matched flag keywords. Falling back to newest post text.");
-            selectedText = items[0].text || items[0].message || '';
-        }
-        
-        console.log("--- DEBUG: Final Text Selected for Processing ---");
-        console.log(selectedText);
-        console.log("-------------------------------------------------");
-
-        const result = await getDetailedFlagDescription(selectedText);
-        
-        const outputFilePath = path.join(__dirname, '..', '..', 'flag-status', 'destin.txt');
-        if (!fs.existsSync(path.dirname(outputFilePath))) {
-            fs.mkdirSync(path.dirname(outputFilePath), { recursive: true });
-        }
-        
-        fs.writeFileSync(outputFilePath, result);
-        console.log("File saved successfully with parsed status:", result);
-
-    } catch (error) {
-        console.error("Failed to retrieve flag status:");
-        console.error(error.message);
-        process.exit(1);
-    }
+    console.log('File saved successfully with parsed status:', result);
+  } catch (error) {
+    console.error('Failed to retrieve Destin flag status:', error.message);
+    process.exitCode = 1;
+  }
 }
 
 getFlagStatus();

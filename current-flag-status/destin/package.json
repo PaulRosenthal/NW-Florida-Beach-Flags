@@ -1,13 +1,12 @@
 {
   "name": "destin-flag-status",
   "version": "1.0.0",
-  "description": "Retrieves Destin beach flag status via Apify and Tesseract OCR",
+  "description": "Retrieves Destin beach flag status directly from the Destin Fire Control District website (no API required).",
   "main": "retrieve-current-flag-status.js",
   "scripts": {
     "start": "node retrieve-current-flag-status.js"
   },
-  "dependencies": {
-    "apify-client": "^2.9.0",
-    "tesseract.js": "^5.1.0"
+  "engines": {
+    "node": ">=22.0.0"
   }
 }
